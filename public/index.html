@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HSK Trading Agent — Paper Dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0e1117; color: #e6e6e6; }
+  header { padding: 14px 20px; background: #161b22; border-bottom: 1px solid #30363d; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  .badge { background: #f0b429; color: #111; font-weight: 700; font-size: 12px; padding: 3px 8px; border-radius: 4px; }
+  .badge.demo { background: #58a6ff; color: #06121f; }
+  .sub { color: #8b949e; font-size: 13px; }
+  main { padding: 16px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; color: #c9d1d9; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 28px; font-weight: 700; }
+  .pos { color: #3fb950; } .neg { color: #f85149; } .muted { color: #8b949e; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 4px; border-bottom: 1px solid #21262d; text-align: left; }
+  th { color: #8b949e; font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; max-height: 260px; overflow: auto; margin: 0; }
+  .log { font-size: 12.5px; max-height: 260px; overflow: auto; }
+  .log div { padding: 2px 0; border-bottom: 1px solid #21262d; }
+  .log .t { color: #8b949e; }
+  #chat { grid-column: 1 / -1; }
+  #chatlog { height: 220px; overflow: auto; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 10px; margin-bottom: 10px; font-size: 13.5px; }
+  #chatlog .u { color: #79c0ff; } #chatlog .a { color: #e6e6e6; white-space: pre-wrap; }
+  #chatlog div { margin-bottom: 8px; }
+  form { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; background: #0d1117; border: 1px solid #30363d; color: #e6e6e6; border-radius: 6px; padding: 9px 12px; font-size: 14px; }
+  button { background: #238636; color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; font-size: 14px; cursor: pointer; }
+  button.ghost { background: #21262d; color: #c9d1d9; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .quick button { padding: 5px 10px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HSK Trading Agent</h1>
+  <span class="badge">PAPER TRADING — SIMULATED, NO REAL FUNDS</span>
+  <span class="badge demo" id="modeBadge">—</span>
+  <span class="sub">Track 1: AI Agent Trading · HSK Chain Horizon Hackathon</span>
+</header>
+<main>
+  <div class="card"><h2>Live prices</h2><div id="prices">—</div><div class="muted" id="feedSrc" style="font-size:12px;margin-top:6px"></div></div>
+  <div class="card"><h2>Paper account</h2><div id="account">—</div></div>
+  <div class="card"><h2>Strategy signal</h2><div id="signal">—</div></div>
+  <div class="card"><h2>Open positions</h2><div id="positions">—</div></div>
+  <div class="card"><h2>HSK Chain testnet</h2><div id="chain">—</div></div>
+  <div class="card"><h2>Recent paper trades</h2><div id="trades">—</div></div>
+  <div class="card"><h2>Event log</h2><div class="log" id="events">—</div></div>
+  <div class="card" id="chat">
+    <h2>Talk to the agent</h2>
+    <div id="chatlog"><div class="a">Agent: type "help" to see commands — status, positions, pause, risk low|medium|high, buy/sell, chain, backtest…</div></div>
+    <form id="chatform"><input type="text" id="chatinput" placeholder='e.g. status  ·  buy BTCUSDT 500  ·  risk low  ·  backtest BTCUSDT 10' autocomplete="off"><button type="submit">Send</button></form>
+    <div class="quick">
+      <button class="ghost" data-cmd="status">status</button>
+      <button class="ghost" data-cmd="positions">positions</button>
+      <button class="ghost" data-cmd="trades">trades</button>
+      <button class="ghost" data-cmd="chain">chain</button>
+      <button class="ghost" data-cmd="backtest BTCUSDT 10">backtest 10d</button>
+      <button class="ghost" data-cmd="pause">pause</button>
+      <button class="ghost" data-cmd="resume">resume</button>
+      <button class="ghost" data-cmd="help">help</button>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const cls = (n) => n >= 0 ? 'pos' : 'neg';
+
+async function refresh() {
+  try {
+    const s = await (await fetch('/api/state')).json();
+    $('modeBadge').textContent = s.demoMode ? 'DEMO MODE — 1m candles, MA 5/12' : 'STANDARD — 5m candles, MA 10/30';
+    $('prices').innerHTML = Object.entries(s.prices).map(([k, v]) => `<div>${k}: <span class="big">$${fmt(v)}</span></div>`).join('') || 'waiting for prices…';
+    $('feedSrc').textContent = `source: ${s.feedSource || '—'} · uptime ${s.uptimeSec}s`;
+    const p = s.paper;
+    $('account').innerHTML = `
+      <div>Equity <span class="big ${cls(p.totalReturnPct)}">$${fmt(p.equity)}</span> <span class="${cls(p.totalReturnPct)}">${p.totalReturnPct >= 0 ? '+' : ''}${p.totalReturnPct.toFixed(2)}%</span></div>
+      <div class="muted">Cash $${fmt(p.cash)} · unrealized <span class="${cls(p.unrealizedPnl)}">$${fmt(p.unrealizedPnl)}</span> · realized today <span class="${cls(p.realizedToday)}">$${fmt(p.realizedToday)}</span></div>
+      <div class="muted">Trades today ${p.tradesToday} · total ${p.tradeCount} · ${p.paused ? '<span class="neg">PAUSED</span>' : 'running'}</div>`;
+    $('signal').innerHTML = Object.entries(s.strategy).map(([k, v]) => `<div><b>${k}</b>: ${v.signal} — <span class="muted">${v.reason || ''}</span><br><span class="muted">MA ${v.fastMa ? fmt(v.fastMa) : '—'} / ${v.slowMa ? fmt(v.slowMa) : '—'} · RSI ${v.rsi ? v.rsi.toFixed(1) : '—'}</span></div>`).join('') || 'warming up…';
+    $('positions').innerHTML = p.positions.length ? `<table><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>uPnL</th><th>SL / TP</th></tr>${p.positions.map((x) => `<tr><td>${x.symbol}</td><td>${x.qty.toFixed(6)}</td><td>$${fmt(x.entryPrice)}</td><td class="${cls(x.unrealizedPnl || 0)}">$${fmt(x.unrealizedPnl || 0)}</td><td>$${fmt(x.stopLoss)} / $${fmt(x.takeProfit)}</td></tr>`).join('')}</table>` : '<span class="muted">No open positions.</span>';
+    const c = s.chain;
+    $('chain').innerHTML = c.ok
+      ? `Block <b>#${c.blockNumber.toLocaleString()}</b> · ${c.txCount} tx in latest block<br><span class="muted">gas ${c.gasPriceGwei} gwei · RPC ${c.latencyMs}ms · chain 133 (testnet)</span>`
+      : `<span class="neg">unavailable: ${c.error || ''}</span>`;
+    $('trades').innerHTML = p.recentTrades.length ? p.recentTrades.slice(0, 8).map((t) => `<div>#${t.id} ${t.side} ${t.symbol} ${t.qty.toFixed(6)} @ $${fmt(t.price)} ${t.pnl !== undefined ? `<span class="${cls(t.pnl)}">pnl $${fmt(t.pnl)}</span>` : ''} <span class="muted">${t.reason}</span></div>`).join('') : '<span class="muted">No trades yet.</span>';
+    $('events').innerHTML = s.events.map((e) => `<div><span class="t">${e.time.slice(11, 19)}</span> [${e.level}] ${e.msg}</div>`).join('') || '—';
+  } catch (e) { /* next poll retries */ }
+}
+
+async function sendChat(msg) {
+  const log = $('chatlog');
+  log.innerHTML += `<div><span class="u">You:</span> ${msg.replace(/</g, '&lt;')}</div>`;
+  log.scrollTop = log.scrollHeight;
+  try {
+    const r = await (await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg }) })).json();
+    log.innerHTML += `<div><span class="a">Agent:</span> <span class="a">${String(r.reply).replace(/</g, '&lt;')}</span></div>`;
+  } catch (e) {
+    log.innerHTML += `<div><span class="a">Agent: (error — is the server running?)</span></div>`;
+  }
+  log.scrollTop = log.scrollHeight;
+  refresh();
+}
+
+$('chatform').addEventListener('submit', (e) => { e.preventDefault(); const v = $('chatinput').value.trim(); if (v) { $('chatinput').value = ''; sendChat(v); } });
+document.querySelectorAll('.quick button').forEach((b) => b.addEventListener('click', () => sendChat(b.dataset.cmd)));
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

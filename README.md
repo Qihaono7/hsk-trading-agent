@@ -1,2 +1,173 @@
-# hsk-trading-agent
-AI trading agent for the HSK Chain Horizon Hackathon (Track 1: AI Agent Trading) — paper trading with real market data, strict risk controls, conversational P&amp;L interface.
+# HSK Trading Agent
+
+**AI Agent Trading — HSK Chain Horizon Hackathon, Seoul (Track 1)**
+
+An AI trading agent that monitors live markets, analyzes on-chain data, identifies signals and executes orders autonomously — **in a paper (simulated) account**. It has a strict risk system and a conversational interface: you can watch positions and P&L live and adjust position size, trade frequency, risk appetite and target assets by chatting with it.
+
+> **PAPER TRADING ONLY. No real funds, no real orders, no wallet, no private keys.**
+> Every number in the dashboard and logs is labelled PAPER, BACKTEST or LIVE price.
+> Backtest returns are historical simulations, never presented as live profit.
+
+## Quickstart
+
+```bash
+npm install
+npm start          # dashboard at http://127.0.0.1:3000/
+```
+
+Open the dashboard, type `help` in the chat box. The agent starts polling live prices and evaluating the strategy immediately.
+
+```bash
+npm run backtest BTCUSDT 60 60  # backtest BTCUSDT, last 60 days, hourly candles
+npm run backtest ETHUSDT 30 60
+npm run smoke               # verify feed, strategy, paper engine, chain RPC
+```
+
+## How it works
+
+```
+live prices (Coinbase public REST, 5s poll, CoinGecko/Kraken fallback)
+        │
+        ▼
+strategy: MA(20/30) crossover + RSI(14) filter + trend filter (price above MA200)
+        on CLOSED hourly candles
+        │
+        ▼
+paper engine: simulated fills at live price (+0.1% slippage, +0.1% fee)
+        │  risk controls: max position, stop-loss, take-profit,
+        │  daily loss limit, max trades/day, cooldown
+        ▼
+dashboard + chat: positions, P&L, trades, HSK Chain status
+        │
+HSK Chain testnet monitor (public RPC, read-only)
+```
+
+| Module | File | What it does |
+|---|---|---|
+| Market feed | `src/feed.js` | Live ticker + candles with fallback chain; HashKey symbol validation |
+| Strategy | `src/strategy.js` | SMA crossover + RSI filter + trend filter, closed candles only |
+| Paper engine | `src/paper.js` | Simulated fills, positions, P&L, all risk controls |
+| Chain monitor | `src/chain.js` | HSK testnet block height, tx count, gas (ethers v6) |
+| Backtest | `src/backtest.js` | Replays strategy + paper engine on historical candles |
+| Agent | `src/agent.js` | Live loop + chat command handler |
+| Server/UI | `src/server.js`, `public/index.html` | Dashboard + conversational interface |
+
+## Strategy (explainable, no black box)
+
+- **Entry (LONG, paper):** fast SMA crosses above slow SMA **and** RSI < 70 **and** price is above the 200-hour trend MA — the agent never buys against the trend.
+- **Exit (FLAT):** fast SMA crosses back below slow SMA, **or** RSI ≥ 78 (overbought), **or** stop-loss / take-profit triggers.
+- **Standard parameters:** MA(20/30) + trend MA(200) on hourly closed candles, RSI(14). Long/flat only — no shorting.
+- **Demo mode** (`demoMode: true` in `config.json`): 1-minute candles, MA(5/12), trend filter off, so signals appear within minutes during a demo. The standard parameters are the real strategy; demo mode is labelled as such in the UI and is only for demonstration.
+- Signals come from **closed candles only**. The live tick price is used for stop-loss / take-profit checks, never for signals. The trend filter needs 200 candles of warmup; the agent loads 250 and refuses to trade until the trend MA is known (it never trades blind).
+
+## Risk controls
+
+| Control | Default | Config |
+|---|---|---|
+| Max position size | 20% of equity | `risk.maxPositionPct` |
+| Stop-loss per trade | 1.5% | `risk.stopLossPct` |
+| Take-profit per trade | 3.0% | `risk.takeProfitPct` |
+| Daily loss limit | 5% of day-start equity (halts new entries) | `risk.dailyLossLimitPct` |
+| Max trades / day | 10 | `risk.maxTradesPerDay` |
+| Cooldown between entries | 60 s | `risk.cooldownSeconds` |
+
+Risk presets: `low` (10% / 1.0% / 2.0%), `medium` (20% / 1.5% / 3.0%), `high` (35% / 2.5% / 5.0%). Change live with `risk low|medium|high` in chat.
+
+## Conversational interface
+
+In the dashboard chat box (or `POST /api/chat`):
+
+```
+status            equity, P&L, positions, chain
+positions         open paper positions with SL/TP
+trades [n]        recent paper trades
+pause | resume    halt/resume new entries
+risk low|medium|high
+size <pct>        max position size, % of equity
+buy <SYM> <USD>   manual paper buy   (e.g. buy BTCUSDT 500)
+sell <SYM>        manual paper sell
+chain             HSK Chain testnet status
+config            current strategy + risk settings
+backtest [SYM] [d]
+strategy          explain the strategy
+help
+```
+
+## Data sources — what was verified live (2026-12-01)
+
+| Source | Use | Status (verified live) |
+|---|---|---|
+| Coinbase Exchange public REST | Live ticker + candles (primary) | ✅ Works, no key. BTC $60,373.88, hourly candles OK |
+| CoinGecko public API | Price fallback / cross-check | ✅ Works, no key |
+| Kraken public API | Price + candles fallback | ✅ Works, no key |
+| HashKey SG REST `api-pro.hashkey.com` | `/api/v1/exchangeInfo` (symbol validation), `/api/v1/time` | ✅ Works, no key |
+| HSK Chain testnet RPC `testnet.hsk.xyz` | Block height, tx count, gas (chain 133) | ✅ Works, public, no key |
+| HashKey SIM sandbox REST | — | ❌ Cloudflare-blocked from this host |
+| HashKey public WebSocket | Live trade stream | ❌ 0 messages in a 12 s live test |
+| HashKey REST market endpoints | Ticker/klines | ❌ Not documented in the SG API reference; guessed paths 404 |
+| Binance public REST | — | ❌ Geo-blocked from this host |
+| `hashkey-testnet.drpc.org` | — | ❌ Paid plan required |
+| thirdweb HSK testnet RPC | — | ❌ "Invalid chain" |
+
+Notes: HashKey's SG REST reference documents no public kline/ticker REST endpoint (the full 3,980-line reference was read; `Kline` has zero matches) — market data there is WebSocket-only, and the public stream delivered no data from this host. Per the build brief, the feed therefore uses another public source (Coinbase) and says so. Paper fills execute against live Coinbase prices; the agent does **not** pretend to execute on HashKey/HSKSwap. If the judges run it where HashKey's stream is reachable, the feed module is the single place to swap the source.
+
+## Backtest
+
+`npm run backtest [SYMBOL] [DAYS] [INTERVAL_MIN]` — default `BTCUSDT 10 60`.
+
+Output is labelled **BACKTEST (historical simulation — NOT live profit)**: final equity, total return, trade count, win rate, max drawdown. It replays the standard strategy with the same paper engine (same fees, slippage, stops). Past performance does not predict future results.
+
+### Tuning result (2026-12-01, 60 days of hourly Coinbase candles, 2026-10-02 → 2026-12-01)
+
+The strategy was tuned honestly: 324 variants were swept (MA lengths, RSI thresholds, trend filter, Donchian breakout, RSI mean-reversion, 60m and 15m timeframes) with an in-sample / out-of-sample split — tune on the first 40 days, validate on the last 20 days. Fees (0.1%) + slippage (0.1%) and the 1.5% stop-loss / 3% take-profit stayed in every run. **No variant achieved positive out-of-sample returns on both assets** — the window was a severe bear market, and a long-only strategy cannot honestly manufacture gains in it. The shipped strategy is the best honest result: capital preservation, not a profit claim.
+
+| | Buy-and-hold (context) | Shipped: MA(20/30)+RSI(14)+trend MA200 |
+|---|---|---|
+| BTC, 60d | −30.01% ($86,089 → $60,256) | **+0.40%** |
+| ETH, 60d | −38.20% ($2,737 → $1,691) | **+0.42%** |
+
+In-sample (first 40d) / out-of-sample (last 20d), $10,000 paper start:
+
+| | In-sample return | In-sample trades | Out-of-sample return | Out-of-sample trades | Max drawdown |
+|---|---|---|---|---|---|
+| BTC | +0.40% | 2 (100% win) | 0.00% | 0 | 0.11% |
+| ETH | +0.42% | 1 (100% win) | 0.00% | 0 | 0.16% |
+
+What happened: the trend filter kept the agent out of the falling market — it traded only 3 times in 60 days (all small wins) and sat in cash for the rest, including the entire out-of-sample window, while BTC fell another 18.6% and ETH 18.2% there. The original MA(10/30) without the trend filter lost −3.60% (BTC) / −3.58% (ETH) over the same 60 days.
+
+Read this plainly: **the out-of-sample result is 0.00% because the agent did not trade at all** — that is the trend filter working as designed, not a profitable edge. Three trades is far too few to claim skill, and in a rising market the same filter would trade much more often. The honest claim is only this: in the worst 60-day window in the data, the agent preserved capital instead of riding a −30%/−38% drawdown. The tuning scripts (`scripts/sweep.mjs`, `sweep2.mjs`, `sweep3.mjs`, `check-split.mjs`) are in the repo so anyone can reproduce these numbers; the 30d/30d split check gives the same picture (chosen: +0.40%/+0.42% total, 0 out-of-sample trades; baseline: −3.60%/−3.58%).
+
+## Configuration
+
+All settings in `config.json` — assets, strategy parameters, risk limits, paper balance ($10,000 starting), feed sources and poll intervals, HSK RPC URL, server port. No secrets anywhere in the repo: there is nothing to configure with keys, because the agent uses only public, keyless endpoints and a read-only testnet RPC.
+
+## Project structure
+
+```
+hsk-trading-agent/
+├── config.json            # all settings (no secrets)
+├── public/index.html      # dashboard + chat UI (no frameworks, no CDN)
+├── src/
+│   ├── agent.js           # live loop + chat commands
+│   ├── backtest.js        # backtest CLI + library
+│   ├── chain.js           # HSK testnet monitor (ethers v6)
+│   ├── feed.js            # market data with fallbacks
+│   ├── paper.js           # simulated execution + risk controls
+│   ├── server.js          # HTTP server (dashboard + API)
+│   └── strategy.js        # MA crossover + RSI filter
+├── scripts/             # smoke.mjs (live checks), sweep*.mjs + check-split.mjs (tuning, reproducible)
+├── README.md
+└── DEMO.md                # demo-video script
+```
+
+## Hackathon submission checklist
+
+- [x] Original code (MIT), no copied submissions
+- [x] Runs with `npm install && npm start`
+- [x] Demo video script in `DEMO.md`
+- [ ] Demo video recorded (Dec 3 morning)
+- [ ] Submitted on DoraHacks with Git link + demo video (Dec 3 before 12:00 SGT)
+
+## Disclaimer
+
+Paper/simulated trading only. Nothing here is investment advice, a solicitation to trade, or a promise of profit. Crypto assets are volatile; the backtest is a historical simulation and proves nothing about future performance. No real funds, wallets or keys are used at any point.
