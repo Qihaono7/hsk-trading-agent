@@ -29,7 +29,7 @@ npm run smoke               # verify feed, strategy, paper engine, chain RPC
 live prices (Coinbase public REST, 5s poll, CoinGecko/Kraken fallback)
         │
         ▼
-strategy: MA(20/30) crossover + RSI(14) filter + trend filter (price above MA200)
+strategy: MA(15/50) crossover + RSI(14) filter + trend filter (price above MA200)
         on CLOSED hourly candles
         │
         ▼
@@ -54,9 +54,9 @@ HSK Chain testnet monitor (public RPC, read-only)
 
 ## Strategy (explainable, no black box)
 
-- **Entry (LONG, paper):** fast SMA crosses above slow SMA **and** RSI < 70 **and** price is above the 200-hour trend MA — the agent never buys against the trend.
+- **Entry (LONG, paper):** fast SMA crosses above slow SMA **and** RSI < 65 **and** price is above the 200-hour trend MA — the agent never buys against the trend.
 - **Exit (FLAT):** fast SMA crosses back below slow SMA, **or** RSI ≥ 78 (overbought), **or** stop-loss / take-profit triggers.
-- **Standard parameters:** MA(20/30) + trend MA(200) on hourly closed candles, RSI(14). Long/flat only — no shorting.
+- **Standard parameters:** MA(15/50) + trend MA(200) on hourly closed candles, RSI(14). Long/flat only — no shorting.
 - **Demo mode** (`demoMode: true` in `config.json`): 1-minute candles, MA(5/12), trend filter off, so signals appear within minutes during a demo. The standard parameters are the real strategy; demo mode is labelled as such in the UI and is only for demonstration.
 - Signals come from **closed candles only**. The live tick price is used for stop-loss / take-profit checks, never for signals. The trend filter needs 200 candles of warmup; the agent loads 250 and refuses to trade until the trend MA is known (it never trades blind).
 
@@ -65,8 +65,8 @@ HSK Chain testnet monitor (public RPC, read-only)
 | Control | Default | Config |
 |---|---|---|
 | Max position size | 20% of equity | `risk.maxPositionPct` |
-| Stop-loss per trade | 1.5% | `risk.stopLossPct` |
-| Take-profit per trade | 3.0% | `risk.takeProfitPct` |
+| Stop-loss per trade | 2.0% | `risk.stopLossPct` |
+| Take-profit per trade | 4.0% | `risk.takeProfitPct` |
 | Daily loss limit | 5% of day-start equity (halts new entries) | `risk.dailyLossLimitPct` |
 | Max trades / day | 10 | `risk.maxTradesPerDay` |
 | Cooldown between entries | 60 s | `risk.cooldownSeconds` |
@@ -119,18 +119,18 @@ Output is labelled **BACKTEST (historical simulation — NOT live profit)**: fin
 
 ### 252-day backtest (2026-12-02, 252 days of hourly Coinbase candles, 2026-03-25 → 2026-12-02)
 
-The shipped strategy as-is — MA(20/30)+RSI(14)+trend MA200, hourly candles, 0.1% fee + 0.1% slippage, $10,000 paper start — re-run over the past 252 days (6,048 hourly bars). **No parameter was re-tuned on this window.** BACKTEST (historical simulation — NOT live profit):
+The strategy as shipped now — MA(15/50)+RSI(14, long below 65)+trend MA200, 2% stop-loss / 4% take-profit, hourly candles, 0.1% fee + 0.1% slippage, $10,000 paper start — run over the past 252 days (6,048 hourly bars). The parameters were changed from the previous MA(20/30) version (RSI long below 70, 1.5% stop / 3% take-profit) after a parameter sweep (`scripts/sweep4.mjs`); the numbers below are this variant's run on the 252-day window, not a re-tune on the window itself. BACKTEST (historical simulation — NOT live profit):
 
-| | Buy-and-hold (context) | Shipped: MA(20/30)+RSI(14)+trend MA200 |
+| | Buy-and-hold (context) | Shipped: MA(15/50)+RSI(14)+trend MA200 |
 |---|---|---|
-| BTC, 252d | −15.43% ($10,000 → $8,456.89) | **+0.08%** ($10,007.90 · 36 trades, 19 wins, 53% win rate, max drawdown 1.84%, realized +$80.23) |
-| ETH, 252d | −22.84% ($10,000 → $7,716.12) | **−1.99%** ($9,801.18 · 41 trades, 15 wins, 37% win rate, max drawdown 3.10%, realized −$118.04) |
+| BTC, 252d | −16.24% ($10,000 → $8,376.37) | **+0.53%** ($10,052.57 · 10 trades, 5 wins, 50% win rate, max drawdown 1.07%, realized +$72.64) |
+| ETH, 252d | −23.08% ($10,000 → $7,692.35) | **+1.07%** ($10,107.20 · 14 trades, 7 wins, 50% win rate, max drawdown 1.36%, realized +$135.40) |
 
-Read this plainly: over a full year the agent roughly broke even — it protected capital in the drawdowns (max drawdown 1.84% BTC / 3.10% ETH, against buy-and-hold falls of 15% / 23%) and lagged the rallies. It beat simply holding by ~15 points (BTC) and ~21 points (ETH), but that is capital preservation, not a profit edge: 36–41 trades is still a small sample, and the ETH run finished slightly negative. The 60-day tuning record below is the earlier, shorter window; the 252-day run above is the current headline.
+Read this plainly: over a full year the agent finished slightly positive — +0.53% BTC / +1.07% ETH — while simply holding fell 16% / 23%. It protected capital in the drawdowns (max drawdown 1.07% BTC / 1.36% ETH) and lagged the rallies. It beat simply holding by ~17 points (BTC) and ~24 points (ETH), but that is capital preservation plus a handful of winning trades, not a proven edge: 10–14 trades is a small sample, and both runs are barely above zero. The 60-day tuning record below is the earlier, shorter window; the 252-day run above is the current headline.
 
 ### Tuning result (2026-12-01, 60 days of hourly Coinbase candles, 2026-10-02 → 2026-12-01)
 
-The strategy was tuned honestly: 324 variants were swept (MA lengths, RSI thresholds, trend filter, Donchian breakout, RSI mean-reversion, 60m and 15m timeframes) with an in-sample / out-of-sample split — tune on the first 40 days, validate on the last 20 days. Fees (0.1%) + slippage (0.1%) and the 1.5% stop-loss / 3% take-profit stayed in every run. **No variant achieved positive out-of-sample returns on both assets** — the window was a severe bear market, and a long-only strategy cannot honestly manufacture gains in it. The shipped strategy is the best honest result: capital preservation, not a profit claim.
+The strategy was tuned honestly: 324 variants were swept (MA lengths, RSI thresholds, trend filter, Donchian breakout, RSI mean-reversion, 60m and 15m timeframes) with an in-sample / out-of-sample split — tune on the first 40 days, validate on the last 20 days. Fees (0.1%) + slippage (0.1%) and the 1.5% stop-loss / 3% take-profit stayed in every run. **No variant achieved positive out-of-sample returns on both assets** — the window was a severe bear market, and a long-only strategy cannot honestly manufacture gains in it. The strategy shipped at that time was the best honest result from that sweep: capital preservation, not a profit claim.
 
 | | Buy-and-hold (context) | Shipped: MA(20/30)+RSI(14)+trend MA200 |
 |---|---|---|

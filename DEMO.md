@@ -3,6 +3,16 @@
 Target length: ~3 minutes. Record the screen (terminal + browser). Speak plainly;
 say "paper" / "simulated" every time a number appears. Do not claim live profit.
 
+## v3 (2026-12-02, 140.62 s) — as built
+File: `demo/hsk-trading-agent-demo-v3.mp4` (1280x720, h264+AAC,
+SHA-256 `749e3a8baef1f14ad3ab2c03d192331597f1fa6c53e3cbbbfa74bed517498994`).
+v1 intact at `demo/hsk-trading-agent-demo.mp4`, v2 intact at
+`demo/hsk-trading-agent-demo-v2.mp4`.
+
+Sections (actual): A 0:00–0:14 intro · B 0:14–0:27 live market + chain ·
+C 0:27–0:54 chat + live returns strip · D1 0:54–1:29 backtest terminal ·
+D2 1:29–1:57 equity-curve chart · E 1:57–2:11 code walkthrough · F 2:11–2:21 close.
+
 ## v2 (2026-12-02, 135.99 s) — as built
 File: `demo/hsk-trading-agent-demo-v2.mp4` (1280x720, h264+AAC,
 SHA-256 `93d3273b9dbb9848cf224044d81f87595d5b3d970b7cdebd7235d973dcd7a763`).
@@ -47,28 +57,32 @@ D2 1:24–1:52 equity-curve chart · E 1:52–2:06 code walkthrough · F 2:06–
   started — minutes only, so the numbers are small."
 
 ## 1:40–2:20 — Backtest (terminal + chart)
-- In the terminal: `npm run backtest BTCUSDT 252 60`
+- In the terminal: `npm run backtest BTCUSDT 252 60 --export demo/equity-curve-btc252-v3.json`
+  (v3: the on-camera run is itself the frozen export run, so the terminal
+  JSON and the chart/README numbers come from one identical fetch — a
+  separate fetch minutes later drifts the B&H benchmark ~0.02–0.1pp because
+  the last hourly candle is still forming).
 - Show the output: final equity, return %, win rate, max drawdown.
 - Then the equity-curve chart (agent vs BTC buy-and-hold vs ETH buy-and-hold,
   same 252-day window, 2026-03-25 → 2026-12-02, 6,048 hourly bars).
 - Say, on camera: "This is a BACKTEST — a historical simulation, not live
   profit. Past performance proves nothing about the future. Over the past 252
-  days, Bitcoin fell about fifteen percent; the agent's trend filter kept it
-  mostly in cash and finished near flat — plus zero point zero eight percent
-  in the backtest. Capital preservation, not a profit promise."
+  days, Bitcoin fell about sixteen percent; the agent's trend filter kept it
+  mostly in cash and finished slightly positive — plus zero point five three
+  percent in the backtest. Capital preservation, not a profit promise."
 - Over the chart: "The chart tells the story: the agent's green line stays
-  near flat all year — BTC plus zero point zero eight percent — while simply
-  holding Bitcoin fell about fifteen percent, and holding Ethereum fell about
+  near flat all year — BTC plus zero point five three percent — while simply
+  holding Bitcoin fell about sixteen percent, and holding Ethereum fell about
   twenty-three percent, over the same 252 days. The same strategy on Ethereum
-  finished down about two percent. It protected capital in the falls and
+  finished up about one percent. It protected capital in the falls and
   lagged the rallies — a historical simulation, not live profit."
 
 ### 252-day backtest numbers (real run, 2026-12-02, frozen)
-$10,000 paper start, MA(20/30)+RSI(14)+trend MA200, 0.1% fee + 0.1% slippage.
-- BTC agent **+0.08%** ($10,007.90 · 36 trades, 19 wins, 52.78% win rate, max DD 1.84%)
-- BTC buy-and-hold **−15.43%** ($8,456.89)
-- ETH agent **−1.99%** ($9,801.18 · 41 trades, 15 wins, 36.59% win rate, max DD 3.10%)
-- ETH buy-and-hold **−22.84%** ($7,716.12)
+$10,000 paper start, MA(15/50)+RSI(14, long<65)+trend MA200, SL 2% / TP 4%, 0.1% fee + 0.1% slippage.
+- BTC agent **+0.53%** ($10,052.57 · 10 trades, 5 wins, 50% win rate, max DD 1.07%)
+- BTC buy-and-hold **−16.24%** ($8,376.37)
+- ETH agent **+1.07%** ($10,107.20 · 14 trades, 7 wins, 50% win rate, max DD 1.36%)
+- ETH buy-and-hold **−23.08%** ($7,692.35)
 README.md carries the same figures, labelled BACKTEST with the window.
 
 ## 2:20–2:50 — Code walkthrough (quick)
@@ -111,3 +125,49 @@ README.md carries the same figures, labelled BACKTEST with the window.
 - [x] v1 intact (SHA-256 `bc052ca557548a5bd91ec4313c8701d106639d4e206894f828f20e0791e6f4b9`)
 - [x] v2 plays end to end: ffprobe 135.99 s, 1280x720 h264+AAC, full decode OK
 - [x] Code + README committed locally (`2e828e0`, NOT pushed)
+
+## v3 checklist (all verified 2026-12-02)
+- [x] Strategy changed to MA(15/50)+RSI(14, long<65)+trend MA200, SL 2% / TP 4%
+      (config.json only — no logic change); README + DEMO.md + chart footer
+      updated; demo mode (1m candles, MA 5/12) untouched; risk presets untouched
+      (medium still 1.5%/3.0% — presets were not part of this change)
+- [x] 252-day backtest re-run with the new strategy, frozen from the on-camera
+      export run (window 2026-03-25T13:00Z → 2026-12-02T12:00Z, 6,048 hourly
+      bars): agent +0.53% BTC (10 trades, 5 wins, 50% win rate, max DD 1.07%,
+      realized +$72.64) / +1.07% ETH (14 trades, 7 wins, 50%, max DD 1.36%,
+      realized +$135.40) vs B&H −16.24% / −23.08%; agent numbers bit-identical
+      across 4 independent runs (frozen, D-take, verification)
+- [x] D terminal re-recorded (35s take = the frozen export run itself, so the
+      JSON on screen matches the export file exactly); em-dashes clean;
+      strategy line reads MA(15/50); JSON visible ~2s at the end of the section
+      (same exposure as v2 — the chart carries the numbers for 27s right after)
+- [x] Equity-curve chart re-rendered from the v3 exports (agent +0.53%,
+      B&H BTC −16.24%, B&H ETH −23.08%; title keeps the historical-simulation
+      declaration; footer shows the new strategy + SL 2% / TP 4%)
+- [x] v04/v07 voiceover re-recorded (Helio avocado_v2:MAI_03, --speed 100,
+      loudnorm + trim as v2), each transcribe-verified clean (no repeats);
+      full v3 mix re-transcribed — all 7 lines in order, numbers match the
+      frozen run (16%, 0.53%, 23%, 1%)
+- [x] Subtitles for the changed lines rebuilt (uniform 28pt DejaVu Sans Bold,
+      max 2 lines/cue, max 42 chars/line); v3 frame-checked at
+      t=2/60/80/86/105/120/136 — badge, terminal, chart, code, repo URL all good
+- [x] v1 + v2 intact (SHA-256 bc052ca5…e6f4b9 / 93d3273b…d7a763 verified after assembly)
+- [x] Code + README + DEMO.md committed locally (NOT pushed — parent pushes)
+- [ ] Video + Git link submitted on DoraHacks before Dec 3, 12:00 SGT — **Lyu's step, NOT done by Muse**
+
+## v3 known issues (reported, not hidden)
+- B&H benchmark drifts between runs: the frozen B&H (−16.24% BTC / −23.08% ETH)
+  is from the on-camera export run; a fresh re-run minutes later reads
+  −16.25% / −23.05% (observed range across 4 runs: BTC −16.11%…−16.25%,
+  ETH −23.04%…−23.08%). Cause: the last hourly candle is still forming, so its
+  close = the live price at fetch time. The voiceover only says "about sixteen
+  / twenty-three percent", which covers the whole observed range; the agent's
+  own numbers are bit-identical across every run.
+- C section is reused from v2 (per brief) and still shows the agent's `strategy`
+  reply saying "RSI is below 70" — the old threshold; the new strategy is
+  RSI below 65. The reply is legible in the footage (frame f0130). Re-recording
+  C would fix it; not done in v3 — needs a decision.
+- Subtitle placement quirks inherited from v2 (unchanged footage): A-section
+  subtitles overlap the event-log area; C-section subtitles cover the
+  quick-command button row; E-section subtitles sit over the code. All text
+  stays legible.
