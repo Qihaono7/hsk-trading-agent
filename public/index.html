@@ -25,6 +25,11 @@
   .log div { padding: 2px 0; border-bottom: 1px solid #21262d; }
   .log .t { color: #8b949e; }
   #chat { grid-column: 1 / -1; }
+  #returns { grid-column: 1 / -1; }
+  .ret-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .ret-cell .lbl { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: .04em; }
+  .ret-cell .val { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .ret-cell .sub2 { font-size: 12.5px; color: #8b949e; margin-top: 2px; }
   #chatlog { height: 220px; overflow: auto; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 10px; margin-bottom: 10px; font-size: 13.5px; }
   #chatlog .u { color: #79c0ff; } #chatlog .a { color: #e6e6e6; white-space: pre-wrap; }
   #chatlog div { margin-bottom: 8px; }
@@ -51,6 +56,11 @@
   <div class="card"><h2>HSK Chain testnet</h2><div id="chain">—</div></div>
   <div class="card"><h2>Recent paper trades</h2><div id="trades">—</div></div>
   <div class="card"><h2>Event log</h2><div class="log" id="events">—</div></div>
+  <div class="card" id="returns">
+    <h2>Live returns — since session start (paper)</h2>
+    <div class="ret-grid" id="returnsGrid">—</div>
+    <div class="muted" id="returnsNote" style="font-size:12px;margin-top:8px"></div>
+  </div>
   <div class="card" id="chat">
     <h2>Talk to the agent</h2>
     <div id="chatlog"><div class="a">Agent: type "help" to see commands — status, positions, pause, risk low|medium|high, buy/sell, chain, backtest…</div></div>
@@ -84,6 +94,14 @@ async function refresh() {
       <div class="muted">Cash $${fmt(p.cash)} · unrealized <span class="${cls(p.unrealizedPnl)}">$${fmt(p.unrealizedPnl)}</span> · realized today <span class="${cls(p.realizedToday)}">$${fmt(p.realizedToday)}</span></div>
       <div class="muted">Trades today ${p.tradesToday} · total ${p.tradeCount} · ${p.paused ? '<span class="neg">PAUSED</span>' : 'running'}</div>`;
     $('signal').innerHTML = Object.entries(s.strategy).map(([k, v]) => `<div><b>${k}</b>: ${v.signal} — <span class="muted">${v.reason || ''}</span><br><span class="muted">MA ${v.fastMa ? fmt(v.fastMa) : '—'} / ${v.slowMa ? fmt(v.slowMa) : '—'} · RSI ${v.rsi ? v.rsi.toFixed(1) : '—'}</span></div>`).join('') || 'warming up…';
+    const r = s.returns;
+    const pct = (v) => v === null || v === undefined ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+    const cell = (lbl, v, sub) => `<div class="ret-cell"><div class="lbl">${lbl}</div><div class="val ${v === null || v === undefined ? '' : cls(v)}">${pct(v)}</div><div class="sub2">${sub}</div></div>`;
+    $('returnsGrid').innerHTML =
+      cell('Agent (paper)', r.agent, `equity $${fmt(p.equity)} · started $${fmt(p.startingBalance)}`) +
+      cell('BTC buy-and-hold', r.BTCUSDT, `BTC $${fmt(s.prices.BTCUSDT || 0)} live`) +
+      cell('ETH buy-and-hold', r.ETHUSDT, `ETH $${fmt(s.prices.ETHUSDT || 0)} live`);
+    $('returnsNote').textContent = `Since session start ${r.since ? r.since.slice(11, 19) + ' UTC' : '—'} · live session only, minutes of trading — small numbers are expected. The 1-year backtest (section D of the demo) carries the returns story.`;
     $('positions').innerHTML = p.positions.length ? `<table><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>uPnL</th><th>SL / TP</th></tr>${p.positions.map((x) => `<tr><td>${x.symbol}</td><td>${x.qty.toFixed(6)}</td><td>$${fmt(x.entryPrice)}</td><td class="${cls(x.unrealizedPnl || 0)}">$${fmt(x.unrealizedPnl || 0)}</td><td>$${fmt(x.stopLoss)} / $${fmt(x.takeProfit)}</td></tr>`).join('')}</table>` : '<span class="muted">No open positions.</span>';
     const c = s.chain;
     $('chain').innerHTML = c.ok

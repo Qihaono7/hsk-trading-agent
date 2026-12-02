@@ -24,6 +24,9 @@ export class Agent {
     // otherwise the trend filter would never have data (see strategy.js).
     this.candleLimit = Math.max(120, (this.params.trendMaPeriod || 0) + 50);
     this.prices = new Map();
+    // First live price seen per asset after (re)start — the baseline for the
+    // live "since session start" return comparison on the dashboard.
+    this.sessionStartPrices = new Map();
     this.lastSignal = new Map();
     this.events = [];
     this.startedAt = Date.now();
@@ -80,6 +83,7 @@ export class Agent {
       try {
         const tick = await this.feed.getPrice(symbol);
         this.prices.set(symbol, tick.price);
+        if (!this.sessionStartPrices.has(symbol)) this.sessionStartPrices.set(symbol, tick.price);
       } catch (err) {
         this.log('error', `${symbol}: price fetch failed: ${err.message}`);
       }
@@ -238,12 +242,23 @@ export class Agent {
 
   getState() {
     const paper = this.paper.getState(this.prices);
+    // Live return comparison, all over the same live session (since start):
+    // the paper agent's return vs simply holding each asset. Session numbers
+    // are small (minutes of trading) — that is honest; the 1-year backtest
+    // carries the returns story, this panel shows the live session only.
+    const returns = { since: new Date(this.startedAt).toISOString(), agent: paper.totalReturnPct };
+    for (const symbol of this.cfg.assets) {
+      const start = this.sessionStartPrices.get(symbol);
+      const now = this.prices.get(symbol);
+      returns[symbol] = (start && now) ? ((now - start) / start) * 100 : null;
+    }
     return {
       mode: 'PAPER — simulated trading only, no real funds',
       demoMode: this.demoMode,
       uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000),
       assets: this.cfg.assets,
       prices: Object.fromEntries(this.prices),
+      returns,
       feedSource: this.feed.lastSource,
       strategy: Object.fromEntries([...this.lastSignal.entries()].map(([k, v]) => [k, v])),
       paper,

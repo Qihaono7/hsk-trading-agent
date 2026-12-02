@@ -18,8 +18,8 @@ npm start          # dashboard at http://127.0.0.1:3000/
 Open the dashboard, type `help` in the chat box. The agent starts polling live prices and evaluating the strategy immediately.
 
 ```bash
-npm run backtest BTCUSDT 60 60  # backtest BTCUSDT, last 60 days, hourly candles
-npm run backtest ETHUSDT 30 60
+npm run backtest BTCUSDT 252 60  # backtest BTCUSDT, last 252 days, hourly candles
+npm run backtest ETHUSDT 252 60
 npm run smoke               # verify feed, strategy, paper engine, chain RPC
 ```
 
@@ -116,6 +116,17 @@ Notes: HashKey's SG REST reference documents no public kline/ticker REST endpoin
 `npm run backtest [SYMBOL] [DAYS] [INTERVAL_MIN]` — default `BTCUSDT 10 60`.
 
 Output is labelled **BACKTEST (historical simulation — NOT live profit)**: final equity, total return, trade count, win rate, max drawdown. It replays the standard strategy with the same paper engine (same fees, slippage, stops). Past performance does not predict future results.
+
+### 252-day backtest (2026-12-02, 252 days of hourly Coinbase candles, 2026-03-25 → 2026-12-02)
+
+The shipped strategy as-is — MA(20/30)+RSI(14)+trend MA200, hourly candles, 0.1% fee + 0.1% slippage, $10,000 paper start — re-run over the past 252 days (6,048 hourly bars). **No parameter was re-tuned on this window.** BACKTEST (historical simulation — NOT live profit):
+
+| | Buy-and-hold (context) | Shipped: MA(20/30)+RSI(14)+trend MA200 |
+|---|---|---|
+| BTC, 252d | −15.43% ($10,000 → $8,456.89) | **+0.08%** ($10,007.90 · 36 trades, 19 wins, 53% win rate, max drawdown 1.84%, realized +$80.23) |
+| ETH, 252d | −22.84% ($10,000 → $7,716.12) | **−1.99%** ($9,801.18 · 41 trades, 15 wins, 37% win rate, max drawdown 3.10%, realized −$118.04) |
+
+Read this plainly: over a full year the agent roughly broke even — it protected capital in the drawdowns (max drawdown 1.84% BTC / 3.10% ETH, against buy-and-hold falls of 15% / 23%) and lagged the rallies. It beat simply holding by ~15 points (BTC) and ~21 points (ETH), but that is capital preservation, not a profit edge: 36–41 trades is still a small sample, and the ETH run finished slightly negative. The 60-day tuning record below is the earlier, shorter window; the 252-day run above is the current headline.
 
 ### Tuning result (2026-12-01, 60 days of hourly Coinbase candles, 2026-10-02 → 2026-12-01)
 
